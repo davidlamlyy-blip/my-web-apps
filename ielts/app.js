@@ -21,6 +21,8 @@ const DEF={_rev:0,trap:{},cfg:{exam:day(21),mins:45,L:6.5,Sp:6.5},start:day(),vo
 let loaded=false,saving=false,dirty=false;
 /* 手機／iPad（GitHub Pages）冇 server：進度存喺本機 localStorage，再靠 sync.js 同 GitHub 私人 repo 合併。 */
 let STATIC=false;const LSKEY="ieltsProgress";
+/* AI 功能（改文、結構、生字、出題）要 Mac 本機 server＋claude CLI；手機／iPad 靜態版冇，免得見到 HTML 404 變 JSON 錯誤 */
+const aiFetch=(u,o)=>STATIC?Promise.reject(Error("手機／iPad 版冇 AI，要喺 Mac 開 http://127.0.0.1:8802 先用到")):fetch(u,o);
 function banner(msg){let b=$("#savebar");if(!msg){b&&b.remove();return}if(!b){b=document.createElement("div");b.id="savebar";b.className="savebar";document.body.append(b)}b.textContent=msg}
 async function pushSave(keep){if(!loaded)return;if(saving){dirty=true;return}saving=true;dirty=false;
  if(STATIC){try{localStorage.setItem(LSKEY,JSON.stringify(S));banner("")}catch(e){banner("⚠️ 呢部裝置存唔到紀錄（私隱模式？）")}saving=false;window.scheduleSync&&scheduleSync();return}
@@ -141,7 +143,7 @@ function reading(sub){if(sub==="sprint")return sprint();if(sub==="run"&&view.set
  <div class="card" style="margin-top:14px"><h2>題庫（${allSets().length} 份）</h2><table><thead><tr><th>題目</th><th>類型</th><th>題數</th><th>上次</th><th></th></tr></thead><tbody>
  ${allSets().map(s=>`<tr><td>${esc(s.title)}${s.ai?' <span class="mute small">AI</span>':""}</td><td class="small">${sec[s.sec]}</td><td>${s.qs.length}</td><td>${best(s.id)}</td><td><button class="btn sm" data-s="${s.id}">${best(s.id)?"再做":"做"}</button>${S.reading.some(r=>r.id===s.id&&r.answers)?` <button class="btn sm" data-rv="${s.id}">檢討</button>`:""}</td></tr>`).join("")}</tbody></table></div>`;
  $("#sp").onclick=()=>sprint();$$("[data-s]").forEach(b=>b.onclick=()=>{view.set=b.dataset.s;go("reading","run")});$$("td [data-rv]").forEach(b=>b.onclick=()=>{view.set=b.dataset.rv;view.replay=true;go("reading","run")});
- $("#gen").onclick=async()=>{const m=$("#gm"),b=$("#gen");b.disabled=true;m.innerHTML='<span class="spin"></span> 出緊題…';try{const r=await fetch("/api/generate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sec:+$("#gs").value,qtype:$("#gq").value})});const j=await r.json();if(!r.ok)throw Error(j.error);GEN.push(j);view.set=j.id;go("reading","run")}catch(e){m.textContent="出唔到："+e.message+"（要開本機 server 同 claude CLI）";b.disabled=false}}}
+ $("#gen").onclick=async()=>{const m=$("#gm"),b=$("#gen");b.disabled=true;m.innerHTML='<span class="spin"></span> 出緊題…';try{const r=await aiFetch("/api/generate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sec:+$("#gs").value,qtype:$("#gq").value})});const j=await r.json();if(!r.ok)throw Error(j.error);GEN.push(j);view.set=j.id;go("reading","run")}catch(e){m.textContent="出唔到："+e.message+"（要開本機 server 同 claude CLI）";b.disabled=false}}}
 function sprint(){const st=S.sprint,it=SPRINT.map((x,i)=>({...x,i}));const wr=i=>(st[i]?.bad||0)-(st[i]?.ok||0);const q=shuffle(it).sort((a,b)=>wr(b.i)-wr(a.i)).slice(0,10);let i=0,ok=0;
  const show=()=>{if(i>=q.length){mark("sprint");main.innerHTML=`<div class="flash card"><div class="big">${ok}/${q.length}</div><p>${ok>=8?"F／NG 開始穩。":"錯嗰幾題下次會優先再出。"}</p><div class="row" style="justify-content:center"><button class="btn" onclick="sprint()">再嚟</button><button class="btn pri" onclick="go('today')">返今日</button></div></div>`;return}
   const c=q[i];main.innerHTML=`<div class="flash card" style="text-align:left"><div class="row between"><span class="mute small">${i+1} / ${q.length}</span><span class="timer" id="tm"></span></div><h3>原文</h3><div style="font:18px/1.5 var(--serif)">${esc(c.s)}</div><h3>陳述</h3><div style="font:18px/1.5 var(--serif)">${esc(c.q)}</div>
@@ -205,7 +207,7 @@ function structPanel(s,an,box){
   $$("[data-sp]").forEach(d=>d.onclick=()=>{const i=+d.dataset.sp;ps.forEach((_,j)=>mark(j,j===i));hlPaint();$$("#pass p")[i]?.scrollIntoView({block:"center",behavior:"smooth"})})};
  if(STR[s.id])return draw(STR[s.id]);
  box.innerHTML='<h2>文章結構</h2><p class="small"><span class="spin"></span> AI 拆緊每段結構，大約半分鐘至 1 分鐘…</p>';
- fetch("/api/structure",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:s.id,paras:s.paras})}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);STR[s.id]=j.paras;if(box.isConnected)draw(j.paras)}).catch(e=>{box.innerHTML=`<h2>文章結構</h2><p class="small">整唔到：${esc(e.message)}。可以自己試：每段首句同尾句，加上 however、yet、argue 後面嘅句。</p>`})}
+ aiFetch("/api/structure",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:s.id,paras:s.paras})}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);STR[s.id]=j.paras;if(box.isConnected)draw(j.paras)}).catch(e=>{box.innerHTML=`<h2>文章結構</h2><p class="small">整唔到：${esc(e.message)}。可以自己試：每段首句同尾句，加上 however、yet、argue 後面嘅句。</p>`})}
 /* 交卷後先教字：做題時要估生字（考試都係咁），對完答案先學，記得牢啲。 */
 let SETV={};
 function setVocab(s,an,box){
@@ -214,7 +216,7 @@ function setVocab(s,an,box){
   $("#svadd").onclick=()=>{let n=0;$$("[data-v]:checked").forEach(c=>{const v=items[+c.dataset.v];if(S.custom.some(x=>nrm(x.w)===nrm(v.w)))return;const re=new RegExp(v.w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"i");S.custom.push({w:v.w,zh:v.zh,para:v.para,cl:v.sent.replace(re,"___")});n++;c.checked=false;c.disabled=true});save();$("#svm").textContent=`加咗 ${n} 個，聽日開始喺 Vocab 溫。`}};
  if(SETV[s.id])return draw(SETV[s.id]);
  box.innerHTML='<h2>呢篇要識嘅字</h2><p class="small"><span class="spin"></span> AI 揀緊呢篇嘅關鍵字，大約半分鐘至 1 分鐘…</p>';
- fetch("/api/setvocab",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:s.id,title:s.title,paras:s.paras,qs:s.qs.map(q=>({q:q.q,a:q.a,ev:q.ev}))})}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);SETV[s.id]=j.items;if(box.isConnected)draw(j.items)}).catch(e=>{box.innerHTML=`<h2>呢篇要識嘅字</h2><p class="small">整唔到：${esc(e.message)}。可以喺文章拖選個字，自己加入生字。</p>`})}
+ aiFetch("/api/setvocab",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:s.id,title:s.title,paras:s.paras,qs:s.qs.map(q=>({q:q.q,a:q.a,ev:q.ev}))})}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);SETV[s.id]=j.items;if(box.isConnected)draw(j.items)}).catch(e=>{box.innerHTML=`<h2>呢篇要識嘅字</h2><p class="small">整唔到：${esc(e.message)}。可以喺文章拖選個字，自己加入生字。</p>`})}
 function hl(s,q){HL.ev={};s.paras.forEach((p,i)=>{const k=q.ev?p.indexOf(q.ev):-1;if(k>=0)HL.ev["p"+i]=[k,k+q.ev.length]});hlPaint();$("#pass mark.ev")?.scrollIntoView({block:"center",behavior:"smooth"})}
 /* Highlight：每段／每題記低 [start,end] 字元位置，重畫時先包 <mark>。 */
 let HL={src:{},r:{},ev:{},st:{}};
@@ -269,7 +271,7 @@ function gCombine(){const seen=i=>S.combine[i]?.box||0,q=COMBINE.map((c,i)=>({..
   const r=await aiCheck(`Combine into one sentence using: ${c.use}. Original: ${c.s}`,c.a,v);ta.disabled=true;b.disabled=false;b.textContent="下一題";
   if(!r){$("#fb").innerHTML=`<div class="r">AI 用唔到。參考：<b>${esc(c.a)}</b><div class="row" style="margin-top:6px"><button class="btn sm" id="y">我同參考一樣</button><button class="btn sm" id="n">唔同</button></div></div>`;b.hidden=true;$("#y").onclick=()=>next(true);$("#n").onclick=()=>next(false);return}
   $("#fb").innerHTML=`<div class="r ${r.ok?"ok":"bad"}">${r.ok?"<b>✓ 啱</b>":`<b>✗ 未啱</b>，可以改成：<b>${esc(r.fixed)}</b>`}<div>${esc(r.why)}</div><div class="small mute" style="margin-top:4px">參考：${esc(c.a)}</div></div>`;b.onclick=()=>next(r.ok)}};show()}
-async function aiCheck(task,ref,text){try{const f=await fetch("/api/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({task,ref,text})});const j=await f.json();return f.ok?j:null}catch(e){return null}}
+async function aiCheck(task,ref,text){try{const f=await aiFetch("/api/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({task,ref,text})});const j=await f.json();return f.ok?j:null}catch(e){return null}}
 
 /* ---------- Writing ---------- */
 function writing(sub){sub=sub||"fixit";stopClock();const tabs=[["fixit","改句子"],["tone","語氣"],["plan","五分鐘大綱"],["para","單段"],["task1","Task 1 寫信"],["task2","Task 2"],["play","套路"],["hist","紀錄"]];
@@ -297,7 +299,7 @@ function writer(kind){const box=$("#w"),[mn,wmin,tip]=LIM[kind],p=pool(kind),use
  tx.oninput=()=>{if(!el)el=timer($("#tm"),mn*60);wc();S[dk]={key:p[sel].key,text:tx.value};save()};
  $("#pk").onchange=e=>{sel=+e.target.value;$("#pq").textContent=p[sel].q;if(S[dk])S[dk].key=p[sel].key};
  $("#sub").onclick=async()=>{if(wc()<8)return;const b=$("#sub"),secs=el?el():0,r=$("#res");stopClock();b.disabled=true;r.innerHTML='<div class="card"><span class="spin"></span> AI 改緊，大約半分鐘至 2 分鐘。文字已自動保存。</div>';
-  try{const f=await fetch("/api/mark",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind,prompt:p[sel].q,text:tx.value,minutes:Math.round(secs/60)})});const j=await f.json();if(!f.ok)throw Error(j.error);
+  try{const f=await aiFetch("/api/mark",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind,prompt:p[sel].q,text:tx.value,minutes:Math.round(secs/60)})});const j=await f.json();if(!f.ok)throw Error(j.error);
    S.writing.push({date:day(),kind,key:p[sel].key,prompt:p[sel].q,text:tx.value,mins:Math.round(secs/60),result:j});(j.corrections||[]).filter(c=>c.orig&&c.fixed&&c.orig.split(" ").length<=30).forEach(c=>{if(!S.myfix.some(m=>m.orig===c.orig))S.myfix.push({orig:c.orig,fixed:c.fixed,rule:c.rule,tag:c.tag,due:day(1),box:0})});delete S[dk];mark("writing");save();r.innerHTML=resHtml(j,kind);r.scrollIntoView({behavior:"smooth"})}
   catch(e){r.innerHTML=`<div class="card"><b>AI 改唔到：</b>${esc(e.message)}。文字冇失，可以再撳。</div>`}b.disabled=false}}
 function resHtml(j,kind){const lb={task:kind==="task1"?"Task Achievement":"Task Response",cc:"Coherence & Cohesion",lr:"Lexical Resource",gra:"Grammar"};
