@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="IELTS"><meta name="robots" content="noindex">
-<title>IELTS Band 7</title><link rel="stylesheet" href="style.css"></head>
+<title>IELTS Band 7</title><link rel="stylesheet" href="style.css"><script>try{var t=localStorage.getItem("ielts_theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script></head>
 <body>
 <header><b class="logo">IELTS <i>Band 7</i></b>
-<nav id="nav"></nav><span id="count" class="count"></span></header>
+<nav id="nav"></nav><span id="count" class="count"></span><button id="theme" class="btn sm" title="深色／淺色" aria-label="切換深色／淺色模式">☾</button></header>
 <main id="main"></main>
 <button id="addword" class="addword" hidden>＋ 加入生字</button>
 <script src="content.js"></script><script src="content-vocab.js"></script><script src="content-grammar.js"></script><script src="content-reading.js"></script><script src="app.js"></script><script src="sync.js"></script>
+<script>{const d=document.documentElement,b=document.getElementById("theme"),mq=matchMedia("(prefers-color-scheme:dark)"),dark=()=>(d.dataset.theme||(mq.matches?"dark":"light"))==="dark",paint=()=>b.textContent=dark()?"☀":"☾";paint();mq.onchange=paint;b.onclick=()=>{const t=dark()?"light":"dark";d.dataset.theme=t;try{localStorage.setItem("ielts_theme",t)}catch(e){}paint()}}</script>
 </body></html>
