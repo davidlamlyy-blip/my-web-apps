@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#fff8ee">
 <title>Power 日常</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <style>
 :root{--bg:#fff8ee;--card:#fff;--ink:#2b2118;--mute:#8a7b6b;--line:#eadfcf;--accent:#e8772e;--ok:#2e9e5b;--warn:#e0a100;--bad:#d64545;--blue:#3b7ddd}
 @media (prefers-color-scheme:dark){:root{--bg:#1b1713;--card:#272019;--ink:#f3ebe0;--mute:#a39583;--line:#3a3128;--accent:#f08a43}}
@@ -41,6 +42,12 @@ nav button span{display:block;font-size:20px}
 .meal input{width:24px;height:24px}
 svg{width:100%;height:auto}
 .hide{display:none}
+dialog.card{color:var(--ink);width:min(400px,calc(100% - 32px));margin:auto;padding:18px}
+dialog::backdrop{background:#0009}
+.schedule-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
+#schedule-date{display:block;min-width:0}
+.doc{overflow-wrap:anywhere}.doc h1{font-size:20px}.doc h2{font-size:17px;margin-top:22px}.doc h3{font-size:15px;color:var(--accent)}.doc blockquote{margin:8px 0;padding:6px 12px;background:var(--bg);border-radius:10px}.doc .tbl{overflow-x:auto}.doc table{border-collapse:collapse;font-size:14px}.doc th,.doc td{border-bottom:1px solid var(--line);padding:6px 10px 6px 0;text-align:left;vertical-align:top}.doc th{color:var(--mute);font-weight:500;white-space:nowrap}
+@media (prefers-color-scheme:dark){#schedule-date{color-scheme:dark}}
 </style>
 <link rel="icon" type="image/svg+xml" data-yno-icon href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect x=%225%22 y=%225%22 width=%2254%22 height=%2254%22 rx=%2215%22 fill=%22%231b1b1f%22 stroke=%22%23ff6a1a%22 stroke-width=%227%22/%3E%3Cpath d=%22M17 20l11 3-6 11z M47 20l-11 3 6 11z%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2226%22 cy=%2238%22 r=%223.5%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2238%22 cy=%2238%22 r=%223.5%22 fill=%22%23fff%22/%3E%3C/svg%3E">
 <link rel="icon" type="image/svg+xml" data-yno-icon href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect x=%225%22 y=%225%22 width=%2254%22 height=%2254%22 rx=%2215%22 fill=%22%231b1b1f%22 stroke=%22%23ff6a1a%22 stroke-width=%227%22/%3E%3Crect x=%2216%22 y=%2219%22 width=%229%22 height=%2219%22 rx=%224.5%22 transform=%22rotate(12 20 28)%22 fill=%22%23fff%22/%3E%3Crect x=%2239%22 y=%2219%22 width=%229%22 height=%2219%22 rx=%224.5%22 transform=%22rotate(-12 44 28)%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2228%22 cy=%2232%22 r=%223%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2236%22 cy=%2232%22 r=%223%22 fill=%22%23fff%22/%3E%3Cellipse cx=%2232%22 cy=%2240%22 rx=%224.5%22 ry=%223.2%22 fill=%22%23fff%22/%3E%3C/svg%3E">
@@ -49,6 +56,21 @@ svg{width:100%;height:auto}
 <header><div class="avatar">🐶</div><div><h1>Power</h1><div class="sub" id="hsub"></div></div></header>
 <main id="main"></main>
 <nav id="nav"></nav>
+<dialog class="card" id="schedule-dialog" aria-labelledby="schedule-title">
+  <form id="schedule-form">
+    <h2 id="schedule-title"></h2>
+    <label for="schedule-date">上次日期</label>
+    <input type="date" id="schedule-date" aria-describedby="schedule-date-help">
+    <div class="note" id="schedule-date-help">留空會顯示「未記錄」。</div>
+    <label for="schedule-interval">週期（日）</label>
+    <input type="number" id="schedule-interval" min="1" step="1" required>
+    <div class="schedule-actions">
+      <button type="button" class="ghost sm" id="schedule-clear">清除日期</button>
+      <button type="button" class="ghost sm" id="schedule-cancel">取消</button>
+      <button type="submit" class="sm">儲存</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 const KEY='power-app-v1';
@@ -59,9 +81,9 @@ const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return fmt(d)};
 const diffDays=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-// 預設資料。birthday／性別來自 Notion「HOMEBOY - Power」；其餘係一般指引，請同獸醫確認
+// 預設資料。birthday 2026-01-22、公、已絕育由 yno 確認；其餘係一般指引，請同獸醫確認
 const DEFAULT={
-  profile:{name:'Power',birthday:'2026-01-23',sex:'公',neutered:false,adultKg:10,mealsPerDay:2},
+  profile:{name:'Power',birthday:'2026-01-22',sex:'公',neutered:true,adultKg:10,mealsPerDay:2},
   weights:[
     {d:'2026-05-22',kg:3.25,bcs:''},{d:'2026-06-22',kg:3.92,bcs:''},
     {d:'2026-07-22',kg:5.0,bcs:''},{d:'2026-10-06',kg:7.7,bcs:''}
@@ -77,7 +99,7 @@ const DEFAULT={
     {id:'s4',name:'DHPP 疫苗',icon:'💉',every:365,last:'',note:'幼犬針要對針卡；成犬頻率問獸醫'},
     {id:'s5',name:'瘋狗針',icon:'💉',every:365,last:'',note:'香港 5 個月以上要打、植晶片、領牌'},
     {id:'s6',name:'磅體重',icon:'⚖️',every:14,last:'',note:'同一部磅、朝早食飯前'},
-    {id:'s7',name:'年度身體檢查',icon:'🩺',every:365,last:'',note:'1 歲（2027-01-23）前後'}
+    {id:'s7',name:'年度身體檢查',icon:'🩺',every:365,last:'',note:'1 歲（2027-01-22）前後'}
   ],
   history:[],   // {d,id,name} 打針／食藥紀錄
   meals:{}      // {'YYYY-MM-DD':[true,false]}
@@ -86,7 +108,9 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S){S=structuredClone(DEFAULT);S.schedule.find(x=>x.id==='s6').last='2026-10-06'}
 S.calc=Object.assign({bcs:'ideal',act:'normal',health:'normal',treats:0,share:0.8},S.calc||{});
-S.profile.breed=S.profile.breed||'臘腸混血（長腿）';   // 食量計數機設定（體態、活動、零食 kcal、乾糧佔比）
+S.profile.breed=S.profile.breed||'臘腸混血（長腿）';
+// 一次性更正舊機資料：生日 01-22、已絕育（yno 2026-12-02 確認）
+if(!S.fix1222){if(S.profile.birthday==='2026-01-23')S.profile.birthday='2026-01-22';S.profile.neutered=true;const s7=S.schedule.find(x=>x.id==='s7');if(s7)s7.note=s7.note.replace('2027-01-23','2027-01-22');S.fix1222=1;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}   // 食量計數機設定（體態、活動、零食 kcal、乾糧佔比）
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 // ---------- 計算 ----------
@@ -135,12 +159,12 @@ function dueStatus(s){
 
 // ---------- 畫面 ----------
 let tab='today';
-const TABS=[['today','🏠','今日'],['health','💉','針藥'],['food','🍖','食物'],['weight','⚖️','體重'],['set','⚙️','設定']];
+const TABS=[['today','🏠','今日'],['health','💉','針藥'],['food','🍖','食物'],['weight','⚖️','體重'],['book','📖','手帳'],['set','⚙️','設定']];
 function render(){
   const a=ageInfo();
   document.getElementById('hsub').textContent=`${S.profile.sex}・${a.text}（第 ${a.days} 日）・${curKg()} kg`;
   document.getElementById('nav').innerHTML=TABS.map(([k,i,t])=>`<button class="${k===tab?'on':''}" data-t="${k}"><span>${i}</span>${t}</button>`).join('');
-  document.getElementById('main').innerHTML=({today:vToday,health:vHealth,food:vFood,weight:vWeight,set:vSet})[tab]();
+  document.getElementById('main').innerHTML=({today:vToday,health:vHealth,food:vFood,weight:vWeight,book:vBook,set:vSet})[tab]();
   bind();
 }
 function vToday(){
@@ -210,11 +234,19 @@ function vWeight(){
   <div class="card"><h2>記錄今日體重</h2><label>體重 (kg)</label><input id="wkg" type="number" step="0.05" inputmode="decimal"><label>日期</label><input id="wd" type="date" value="${TODAY()}"><label>身形 BCS（1–9，目標 4–5，可留空）</label><input id="wb" type="number" min="1" max="9"><br><br><button id="wadd">儲存</button></div>
   <div class="card"><h2>歷史</h2>${[...w].reverse().map(x=>`<div class="row"><div>${x.d}</div><div><b>${x.kg} kg</b>${x.bcs?` ・BCS ${x.bcs}`:''}</div><button class="ghost sm" data-wdel="${x.d}">刪</button></div>`).join('')}</div>`;
 }
+// 手帳＝projects/power/README.md（deploy 時複製做 power.md），健康分析同全部紀錄
+let BOOK=null;
+function vBook(){
+  if(BOOK===null){BOOK='';fetch('power.md').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{BOOK=t;if(tab==='book')render()}).catch(()=>{BOOK='!';if(tab==='book')render()})}
+  if(!BOOK)return '<div class="card note">讀取緊手帳…</div>';
+  if(BOOK==='!'||!window.marked)return '<div class="card note">讀唔到手帳（本機版冇 power.md，請用網上版）。</div>';
+  return `<div class="card doc">${marked.parse(BOOK).replace(/<table>/g,'<div class="tbl"><table>').replace(/<\/table>/g,'</table></div>')}</div>`;
+}
 function vSet(){
   const p=S.profile;
   return `<div class="card"><h2>基本資料</h2>
   <label>名</label><input id="pn" value="${esc(p.name)}">
-  <label>出世日期（Notion：2026-01-23；舊 README 寫 01-22，請核實）</label><input id="pb" type="date" value="${p.birthday}">
+  <label>出世日期</label><input id="pb" type="date" value="${p.birthday}">
   <label>性別</label><select id="ps"><option ${p.sex==='公'?'selected':''}>公</option><option ${p.sex==='母'?'selected':''}>母</option></select>
   <label>絕育咗未</label><select id="pz"><option value="0" ${!p.neutered?'selected':''}>未</option><option value="1" ${p.neutered?'selected':''}>已絕育</option></select>
   <label>品種（只用嚟顯示；品種影響食量主要經「預計成犬體重」）</label><input id="pbr" value="${esc(p.breed||'')}">
@@ -233,11 +265,8 @@ function bind(){
     const t=TODAY(),m=S.meals[t]||Array(S.profile.mealsPerDay).fill(false);m[+c.dataset.meal]=c.checked;S.meals[t]=m;save();render()});
   document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{
     const s=S.schedule.find(x=>x.id===b.dataset.edit);
-    const d=prompt(`${s.name} 上次日期（YYYY-MM-DD，留空＝清除）`,s.last);if(d===null)return;
-    if(d&&!/^\d{4}-\d{2}-\d{2}$/.test(d))return alert('格式要 YYYY-MM-DD');
-    const e=prompt('週期（日）',s.every);if(e===null)return;
-    s.last=d;s.every=Math.max(1,parseInt(e)||s.every);
-    if(d)S.history.push({d,id:s.id,name:s.name});save();render()});
+    editSchedule(s);
+  });
   document.querySelectorAll('[data-fedit]').forEach(b=>b.onclick=()=>editFood(S.foods.find(x=>x.id===b.dataset.fedit)));
   const fa=document.querySelector('[data-fadd]');if(fa)fa.onclick=()=>editFood(null);
   const wa=document.getElementById('wadd');
@@ -277,6 +306,26 @@ function bind(){
   }
 }
 const ps_=()=>document.getElementById('ps');
+function editSchedule(item){
+  const dialog=document.getElementById('schedule-dialog');
+  const date=document.getElementById('schedule-date');
+  const interval=document.getElementById('schedule-interval');
+  document.getElementById('schedule-title').textContent=item.name;
+  date.value=item.last;
+  interval.value=item.every;
+  document.getElementById('schedule-clear').onclick=()=>{date.value=''};
+  document.getElementById('schedule-cancel').onclick=()=>dialog.close();
+  document.getElementById('schedule-form').onsubmit=event=>{
+    event.preventDefault();
+    item.last=date.value;
+    item.every=interval.valueAsNumber;
+    if(item.last)S.history.push({d:item.last,id:item.id,name:item.name});
+    save();
+    dialog.close();
+    render();
+  };
+  dialog.showModal();
+}
 function markDone(id,d){
   const s=S.schedule.find(x=>x.id===id);s.last=d;S.history.push({d,id,name:s.name});save();render();
 }
